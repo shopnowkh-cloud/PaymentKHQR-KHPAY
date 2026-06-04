@@ -1,36 +1,41 @@
-# [Project name]
+# Bakong Payment Telegram Bot
 
-_Replace the heading above with the project's name, and this line with one sentence describing what this app does for users._
+A Telegram bot that lets users generate Bakong KHQR payment QR codes and automatically notifies them when payment is confirmed.
 
 ## Run & Operate
 
+- `python3 bot.py` — run the Telegram bot directly (or use the "Bakong Telegram Bot" workflow)
 - `pnpm --filter @workspace/api-server run dev` — run the API server (port 5000)
 - `pnpm run typecheck` — full typecheck across all packages
-- `pnpm run build` — typecheck + build all packages
-- `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
-- `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
-- Required env: `DATABASE_URL` — Postgres connection string
+- Required secrets: `TELEGRAM_BOT_TOKEN`, `KHPAY_API_KEY`
 
 ## Stack
 
+- Python 3.11 + python-telegram-bot 22 (async polling)
+- qrcode + Pillow for QR image generation
+- requests for Bakong KHQR API calls (khpay.site)
 - pnpm workspaces, Node.js 24, TypeScript 5.9
 - API: Express 5
 - DB: PostgreSQL + Drizzle ORM
-- Validation: Zod (`zod/v4`), `drizzle-zod`
-- API codegen: Orval (from OpenAPI spec)
-- Build: esbuild (CJS bundle)
 
 ## Where things live
 
-_Populate as you build — short repo map plus pointers to the source-of-truth file for DB schema, API contracts, theme files, etc._
+- `bot.py` — main Telegram bot (entry point)
+- `artifacts/api-server/` — Express API server
+- `lib/api-spec/openapi.yaml` — OpenAPI contract
 
 ## Architecture decisions
 
-_Populate as you build — non-obvious choices a reader couldn't infer from the code (3-5 bullets)._
+- Bot uses ConversationHandler for multi-step payment flow (ask amount → generate QR → poll)
+- Payment polling runs as a background async task per transaction (5s interval, 6 min max)
+- QR image is generated locally from the KHQR string using the `qrcode` library
+- Bot responds in Khmer language (ភាសាខ្មែរ) with English labels for commands
 
 ## Product
 
-_Describe the high-level user-facing capabilities of this app once they exist._
+- Users send /pay, enter a USD amount, receive a Bakong KHQR image + payment link
+- Bot polls KHPAY API every 5 seconds and sends a confirmation message when paid
+- If payment expires (6 minutes), bot notifies user to try again
 
 ## User preferences
 
@@ -38,7 +43,9 @@ _Populate as you build — explicit user instructions worth remembering across s
 
 ## Gotchas
 
-_Populate as you build — sharp edges, "always run X before Y" rules._
+- KHPAY API requires `currency: "USD"` — other currencies may return errors
+- `per_message=False` must be set on ConversationHandler to avoid PTBUserWarning
+- Bot token must never be logged or printed
 
 ## Pointers
 
