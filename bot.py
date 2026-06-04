@@ -4,7 +4,8 @@ import logging
 import asyncio
 import requests
 import qrcode
-from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
+from datetime import datetime, timezone
+from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, Message
 from telegram.ext import (
     Application,
     CommandHandler,
@@ -14,6 +15,7 @@ from telegram.ext import (
     filters,
     ContextTypes,
 )
+from telegram.error import BadRequest
 
 logging.basicConfig(
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
@@ -31,6 +33,11 @@ HEADERS = {
     "Authorization": f"Bearer {KHPAY_API_KEY}",
     "Content-Type": "application/json",
 }
+
+POLL_FAST_INTERVAL = 3
+POLL_FAST_DURATION = 30
+POLL_SLOW_INTERVAL = 5
+POLL_MAX_SECONDS = 360
 
 
 def create_bakong_qr(amount: float) -> dict:
@@ -75,6 +82,48 @@ def generate_qr_image(data: str) -> io.BytesIO:
     return bio
 
 
+def is_paid(status: dict) -> bool:
+    if status.get("paid") is True:
+        return True
+    s = str(status.get("status", "")).lower()
+    if s in ("paid", "success", "completed", "approved"):
+        return True
+    data = status.get("data", {})
+    if isinstance(data, dict):
+        if data.get("paid") is True:
+            return True
+        ds = str(data.get("status", "")).lower()
+        if ds in ("paid", "success", "completed", "approved"):
+            return True
+    return False
+
+
+def is_terminal_failure(status: dict) -> str | None:
+    s = str(status.get("status", "")).lower()
+    if s in ("expired", "failed", "cancelled"):
+        return s
+    data = status.get("data", {})
+    if isinstance(data, dict):
+        ds = str(data.get("status", "")).lower()
+        if ds in ("expired", "failed", "cancelled"):
+            return ds
+    return None
+
+
+def format_countdown(elapsed: int, max_sec: int) -> str:
+    remaining = max(0, max_sec - elapsed)
+    mins = remaining // 60
+    secs = remaining % 60
+    return f"{mins}:{secs:02d}"
+
+
+async def safe_edit(msg: Message, text: str) -> None:
+    try:
+        await msg.edit_text(text, parse_mode="HTML")
+    except BadRequest:
+        pass
+
+
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     keyboard = [
         [InlineKeyboardButton("💳 បង់ប្រាក់ (Pay)", callback_data="pay")],
@@ -96,7 +145,7 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         "1️⃣ ផ្ញើ /pay ឬចុច 💳 បង់ប្រាក់\n"
         "2️⃣ វាយបញ្ចូលចំនួនទឹកប្រាក់ (USD)\n"
         "3️⃣ Scan QR Code ដោយ Bakong app\n"
-        "4️⃣ Bot នឹងជូនដំណឹងនៅពេលទទួលបានការបង់ប្រាក់\n\n"
+        "4️⃣ Bot នឹងជូនដំណឹងភ្លាមៗនៅពេលបង់ប្រាក់ជោគជ័យ\n\n"
         "<b>Commands:</b>\n"
         "/start - ចាប់ផ្តើមឡើងវិញ\n"
         "/pay - បង្កើត QR Code ថ្មី\n"
@@ -107,21 +156,15 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
 
 
 async def pay_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    msg = update.callback_query.message if update.callback_query else update.message
     if update.callback_query:
         await update.callback_query.answer()
-        await update.callback_query.message.reply_text(
-            "💵 <b>វាយបញ្ចូលចំនួនទឹកប្រាក់</b> ដែលអ្នកចង់បង់ (USD):\n\n"
-            "ឧទាហរណ៍: <code>1.50</code> ឬ <code>10</code>\n\n"
-            "ឬផ្ញើ /cancel ដើម្បីបោះបង់",
-            parse_mode="HTML",
-        )
-    else:
-        await update.message.reply_text(
-            "💵 <b>វាយបញ្ចូលចំនួនទឹកប្រាក់</b> ដែលអ្នកចង់បង់ (USD):\n\n"
-            "ឧទាហរណ៍: <code>1.50</code> ឬ <code>10</code>\n\n"
-            "ឬផ្ញើ /cancel ដើម្បីបោះបង់",
-            parse_mode="HTML",
-        )
+    await msg.reply_text(
+        "💵 <b>វាយបញ្ចូលចំនួនទឹកប្រាក់</b> ដែលអ្នកចង់បង់ (USD):\n\n"
+        "ឧទាហរណ៍: <code>1.50</code> ឬ <code>10</code>\n\n"
+        "ឬផ្ញើ /cancel ដើម្បីបោះបង់",
+        parse_mode="HTML",
+    )
     return WAITING_AMOUNT
 
 
@@ -170,8 +213,8 @@ async def receive_amount(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
     qr_bio = await loop.run_in_executor(None, generate_qr_image, qr_string)
 
-    keyboard = [[InlineKeyboardButton("🔗 បើកតំណបង់ប្រាក់", url=payment_url)]]
-    reply_markup = InlineKeyboardMarkup(keyboard) if payment_url else None
+    keyboard = [[InlineKeyboardButton("🔗 បើកតំណបង់ប្រាក់", url=payment_url)]] if payment_url else []
+    reply_markup = InlineKeyboardMarkup(keyboard) if keyboard else None
 
     caption = (
         f"📲 <b>QR Code សម្រាប់បង់ប្រាក់</b>\n\n"
@@ -181,7 +224,7 @@ async def receive_amount(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         f"1. បើក Bakong app\n"
         f"2. Scan QR Code ខាងលើ\n"
         f"3. បញ្ជាក់ការបង់ប្រាក់\n\n"
-        f"⏰ Bot នឹងជូនដំណឹងដោយស្វ័យប្រវត្តិនៅពេលទទួលបាន"
+        f"⏰ Bot នឹងជូនដំណឹងភ្លាមៗនៅពេលទទួលបាន"
     )
 
     await update.message.reply_photo(
@@ -191,8 +234,14 @@ async def receive_amount(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         reply_markup=reply_markup,
     )
 
+    status_msg = await update.message.reply_text(
+        f"🔍 <b>កំពុង check ការបង់ប្រាក់...</b>\n"
+        f"⏱ នៅសល់: <code>{format_countdown(0, POLL_MAX_SECONDS)}</code>",
+        parse_mode="HTML",
+    )
+
     context.application.create_task(
-        poll_payment(context, update.message.chat_id, txn_id, amount),
+        poll_payment(context, update.message.chat_id, txn_id, amount, status_msg),
         update=update,
     )
 
@@ -204,20 +253,41 @@ async def poll_payment(
     chat_id: int,
     txn_id: str,
     amount: float,
-    max_attempts: int = 72,
-    interval: int = 5,
+    status_msg: Message,
 ) -> None:
     loop = asyncio.get_event_loop()
-    for attempt in range(max_attempts):
+    start_time = asyncio.get_event_loop().time()
+    last_edit_time = 0.0
+    attempt = 0
+
+    logger.info(f"Starting poll for txn={txn_id} amount={amount}")
+
+    while True:
+        elapsed = int(asyncio.get_event_loop().time() - start_time)
+
+        if elapsed >= POLL_MAX_SECONDS:
+            break
+
+        interval = POLL_FAST_INTERVAL if elapsed < POLL_FAST_DURATION else POLL_SLOW_INTERVAL
         await asyncio.sleep(interval)
+        elapsed = int(asyncio.get_event_loop().time() - start_time)
+        attempt += 1
+
         try:
             status = await loop.run_in_executor(None, check_bakong_status, txn_id)
+            logger.info(f"Poll attempt={attempt} txn={txn_id} response={status}")
 
-            if status.get("paid") or status.get("status") == "paid":
+            if is_paid(status):
+                await safe_edit(
+                    status_msg,
+                    f"✅ <b>ទទួលបានការបង់ប្រាក់ហើយ!</b>\n\n"
+                    f"💰 <b>ចំនួន:</b> <code>${amount:.2f} USD</code>\n"
+                    f"🆔 <b>Transaction:</b> <code>{txn_id}</code>",
+                )
                 await context.bot.send_message(
                     chat_id=chat_id,
                     text=(
-                        f"✅ <b>ទទួលបានការបង់ប្រាក់ហើយ!</b>\n\n"
+                        f"✅ <b>បង់ប្រាក់ជោគជ័យ!</b>\n\n"
                         f"💰 <b>ចំនួន:</b> <code>${amount:.2f} USD</code>\n"
                         f"🆔 <b>Transaction:</b> <code>{txn_id}</code>\n\n"
                         f"🙏 សូមអរគុណសម្រាប់ការបង់ប្រាក់!"
@@ -226,12 +296,17 @@ async def poll_payment(
                 )
                 return
 
-            txn_status = status.get("status", "")
-            if txn_status in ("expired", "failed", "cancelled"):
+            failure = is_terminal_failure(status)
+            if failure:
+                await safe_edit(
+                    status_msg,
+                    f"❌ <b>ការបង់ប្រាក់ {failure}</b>\n"
+                    f"🆔 <code>{txn_id}</code>",
+                )
                 await context.bot.send_message(
                     chat_id=chat_id,
                     text=(
-                        f"❌ <b>ការបង់ប្រាក់ {txn_status}</b>\n\n"
+                        f"❌ <b>ការបង់ប្រាក់ {failure}</b>\n\n"
                         f"🆔 <b>Transaction:</b> <code>{txn_id}</code>\n\n"
                         f"ចុច /pay ដើម្បីព្យាយាមម្តងទៀត"
                     ),
@@ -239,9 +314,24 @@ async def poll_payment(
                 )
                 return
 
-        except Exception as e:
-            logger.error(f"Poll error for {txn_id}: {e}")
+            now = asyncio.get_event_loop().time()
+            if now - last_edit_time >= 10:
+                countdown = format_countdown(elapsed, POLL_MAX_SECONDS)
+                await safe_edit(
+                    status_msg,
+                    f"🔍 <b>កំពុង check ការបង់ប្រាក់...</b>\n"
+                    f"⏱ នៅសល់: <code>{countdown}</code>\n"
+                    f"🔄 ពិនិត្យរួច: {attempt} ដង",
+                )
+                last_edit_time = now
 
+        except Exception as e:
+            logger.error(f"Poll error txn={txn_id} attempt={attempt}: {e}")
+
+    await safe_edit(
+        status_msg,
+        f"⏰ <b>QR Code ផុតកំណត់ហើយ</b>\n🆔 <code>{txn_id}</code>",
+    )
     await context.bot.send_message(
         chat_id=chat_id,
         text=(
@@ -280,7 +370,7 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
             "1️⃣ ផ្ញើ /pay ឬចុច 💳 បង់ប្រាក់\n"
             "2️⃣ វាយបញ្ចូលចំនួនទឹកប្រាក់ (USD)\n"
             "3️⃣ Scan QR Code ដោយ Bakong app\n"
-            "4️⃣ Bot នឹងជូនដំណឹងនៅពេលទទួលបានការបង់ប្រាក់\n\n"
+            "4️⃣ Bot នឹងជូនដំណឹងភ្លាមៗ\n\n"
             "<b>Commands:</b>\n"
             "/start - ចាប់ផ្តើមឡើងវិញ\n"
             "/pay - បង្កើត QR Code ថ្មី\n"
