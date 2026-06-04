@@ -3,8 +3,7 @@ import io
 import logging
 import asyncio
 import requests
-import qrcode
-from datetime import datetime, timezone
+from bakong_khqr import KHQR as BakongKHQR
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, Message
 from telegram.ext import (
     Application,
@@ -66,18 +65,10 @@ def check_bakong_status(txn_id: str) -> dict:
         return {"success": False, "error": str(e)}
 
 
-def generate_qr_image(data: str) -> io.BytesIO:
-    qr = qrcode.QRCode(
-        version=1,
-        error_correction=qrcode.constants.ERROR_CORRECT_M,
-        box_size=10,
-        border=4,
-    )
-    qr.add_data(data)
-    qr.make(fit=True)
-    img = qr.make_image(fill_color="black", back_color="white")
-    bio = io.BytesIO()
-    img.save(bio, format="PNG")
+def generate_qr_image(qr_string: str) -> io.BytesIO:
+    khqr = BakongKHQR()
+    img_bytes = khqr.qr_image(qr_string, format="bytes")
+    bio = io.BytesIO(img_bytes)
     bio.seek(0)
     return bio
 

@@ -6,6 +6,9 @@ resolution-markers = [
     "python_full_version < '3.14'",
 ]
 
+[manifest]
+overrides = [{ name = "telegram", specifier = ">=22.7" }]
+
 [[package]]
 name = "anyio"
 version = "4.13.0"
@@ -17,6 +20,21 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/19/14/2c5dd9f512b66549ae92767a9c7b330ae88e1932ca57876909410251fe13/anyio-4.13.0.tar.gz", hash = "sha256:334b70e641fd2221c1505b3890c69882fe4a2df910cba14d97019b90b24439dc", size = 231622, upload-time = "2026-03-24T12:59:09.671Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/da/42/e921fccf5015463e32a3cf6ee7f980a6ed0f395ceeaa45060b61d86486c2/anyio-4.13.0-py3-none-any.whl", hash = "sha256:08b310f9e24a9594186fd75b4f73f4a4152069e3853f1ed8bfbf58369f4ad708", size = 114353, upload-time = "2026-03-24T12:59:08.246Z" },
+]
+
+[[package]]
+name = "bakong-khqr"
+version = "0.5.8"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/93/d3/a79495598ccefb22a96c52626b94a24b593fbe97b74e9f051d3830d9e66b/bakong_khqr-0.5.8.tar.gz", hash = "sha256:159438825ca2b542c969b4138b9277ecd6befe544892d9bbc8136b3267a0c646", size = 212339, upload-time = "2026-05-09T04:04:48.211Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/3c/24/c85717c513992fdaa048e143b3e041c7c525eb3143aa7bea6c99a71d9f38/bakong_khqr-0.5.8-py3-none-any.whl", hash = "sha256:e08b9b1c433eb6bc5e9e24c409ce7273f35ffcb68b522ef2c0a0577f322c1c90", size = 211471, upload-time = "2026-05-09T04:04:46.875Z" },
+]
+
+[package.optional-dependencies]
+image = [
+    { name = "pillow" },
+    { name = "qrcode" },
 ]
 
 [[package]]
@@ -289,6 +307,7 @@ name = "repl-nix-workspace"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
+    { name = "bakong-khqr", extra = ["image"] },
     { name = "pillow" },
     { name = "python-telegram-bot" },
     { name = "qrcode" },
@@ -297,6 +316,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "bakong-khqr", extras = ["image"], specifier = ">=0.5.8" },
     { name = "pillow", specifier = ">=12.2.0" },
     { name = "python-telegram-bot", specifier = ">=22.7" },
     { name = "qrcode", specifier = ">=8.2" },

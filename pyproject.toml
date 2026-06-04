@@ -4,8 +4,14 @@ version = "0.1.0"
 description = "Add your description here"
 requires-python = ">=3.11"
 dependencies = [
+    "bakong-khqr[image]>=0.5.8",
     "pillow>=12.2.0",
     "python-telegram-bot>=22.7",
     "qrcode>=8.2",
     "requests>=2.34.2",
+]
+
+[tool.uv]
+override-dependencies = [
+    "telegram>=22.7",
 ]
