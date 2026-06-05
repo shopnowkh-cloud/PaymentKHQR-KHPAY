@@ -5,7 +5,7 @@ import asyncio
 import requests
 from bakong_khqr import KHQR as BakongKHQR
 from telegram import Update, Message
-from telegram.ext import Application, CommandHandler, MessageHandler, filters, ContextTypes
+from telegram.ext import Application, MessageHandler, filters, ContextTypes
 from telegram.error import BadRequest
 
 logging.basicConfig(
@@ -145,13 +145,6 @@ async def poll_payment(context, chat_id: int, txn_id: str, amount: float, status
     await safe_edit(status_msg, "⏰ <b>QR Code ផុតកំណត់ហើយ</b>\n\nផ្ញើចំនួនទឹកប្រាក់ម្តងទៀតដើម្បីបង្កើត QR ថ្មី")
 
 
-async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    await update.message.reply_text(
-        "👋 <b>Bakong Payment Bot</b>\n\nផ្ញើចំនួនទឹកប្រាក់ (USD) ដើម្បីបង្កើត KHQR ភ្លាមៗ\n\nឧទាហរណ៍: <code>1.50</code> ឬ <code>10</code>",
-        parse_mode="HTML",
-    )
-
-
 async def handle_amount(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     text = update.message.text.strip()
 
@@ -212,8 +205,7 @@ def main() -> None:
         raise RuntimeError("KHPAY_API_KEY is not set")
 
     app = Application.builder().token(TELEGRAM_BOT_TOKEN).build()
-    app.add_handler(CommandHandler("start", start))
-    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_amount))
+    app.add_handler(MessageHandler(filters.TEXT, handle_amount))
 
     logger.info("Bot started")
     app.run_polling(allowed_updates=Update.ALL_TYPES)
