@@ -1,0 +1,1 @@
+- [telegram vs python-telegram-bot conflict](telegram-pkg-conflict.md) — installing bakong-khqr causes telegram==0.0.1 stub to overwrite python-telegram-bot's telegram module; fix with uv override + force reinstall.

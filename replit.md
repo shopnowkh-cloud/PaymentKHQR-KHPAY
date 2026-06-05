@@ -46,6 +46,8 @@ _Populate as you build — explicit user instructions worth remembering across s
 - KHPAY API requires `currency: "USD"` — other currencies may return errors
 - `per_message=False` must be set on ConversationHandler to avoid PTBUserWarning
 - Bot token must never be logged or printed
+- `telegram==0.0.1` (PyPI stub) conflicts with `python-telegram-bot` — both own the `telegram/` namespace. `pyproject.toml` has `[tool.uv] override-dependencies = ["telegram>=22.7"]` to block the stub. If bot fails with `ImportError: cannot import name 'Update'`, run: `uv pip install --reinstall python-telegram-bot`
+- Never use `installLanguagePackages` to reinstall `python-telegram-bot` — the tool appends `telegram` as alias and re-triggers the conflict. Use bash `uv pip install --reinstall python-telegram-bot` directly.
 
 ## Pointers
 
