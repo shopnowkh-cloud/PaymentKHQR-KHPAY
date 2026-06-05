@@ -81,8 +81,16 @@ def is_failed(s: dict) -> str | None:
     return None
 
 
-async def poll_payment(context, chat_id: int, txn_id: str, amount: float) -> None:
+async def try_delete(context, chat_id: int, message_id: int) -> None:
+    try:
+        await context.bot.delete_message(chat_id=chat_id, message_id=message_id)
+    except Exception:
+        pass
+
+
+async def poll_payment(context, chat_id: int, txn_id: str, amount: float, qr_msg_id: int) -> None:
     loop = asyncio.get_event_loop()
+    last_status_msg_id: int | None = None
 
     for i in range(POLL_COUNT):
         await asyncio.sleep(POLL_INTERVAL)
@@ -91,6 +99,8 @@ async def poll_payment(context, chat_id: int, txn_id: str, amount: float) -> Non
             s = await loop.run_in_executor(None, check_status, txn_id)
 
             if is_paid(s):
+                if last_status_msg_id:
+                    await try_delete(context, chat_id, last_status_msg_id)
                 await context.bot.send_message(
                     chat_id=chat_id,
                     text=f"✅ <b>បង់ប្រាក់ជោគជ័យ!</b>\n\n💰 <code>${amount:.2f} USD</code>\n🙏 សូមអរគុណ!",
@@ -100,6 +110,8 @@ async def poll_payment(context, chat_id: int, txn_id: str, amount: float) -> Non
 
             fail = is_failed(s)
             if fail:
+                if last_status_msg_id:
+                    await try_delete(context, chat_id, last_status_msg_id)
                 await context.bot.send_message(
                     chat_id=chat_id,
                     text=f"❌ <b>ការបង់ប្រាក់ {fail}</b>\n\nផ្ញើចំនួនទឹកប្រាក់ម្តងទៀតដើម្បីព្យាយាម",
@@ -111,11 +123,17 @@ async def poll_payment(context, chat_id: int, txn_id: str, amount: float) -> Non
             logger.error(f"Poll error txn={txn_id}: {e}")
 
         if i < POLL_COUNT - 1:
-            await context.bot.send_message(
+            if last_status_msg_id:
+                await try_delete(context, chat_id, last_status_msg_id)
+            new_msg = await context.bot.send_message(
                 chat_id=chat_id,
                 text="🔍 រង់ចាំការបង់ប្រាក់...",
             )
+            last_status_msg_id = new_msg.message_id
 
+    if last_status_msg_id:
+        await try_delete(context, chat_id, last_status_msg_id)
+    await try_delete(context, chat_id, qr_msg_id)
     await context.bot.send_message(
         chat_id=chat_id,
         text="⏰ <b>QR Code ផុតកំណត់ហើយ</b>\n\nផ្ញើចំនួនទឹកប្រាក់ម្តងទៀតដើម្បីបង្កើត QR ថ្មី",
@@ -154,10 +172,10 @@ async def handle_amount(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     await wait_msg.delete()
 
     qr_bio = await loop.run_in_executor(None, make_qr_image, qr_string)
-    await update.message.reply_photo(photo=qr_bio)
+    qr_msg = await update.message.reply_photo(photo=qr_bio)
 
     context.application.create_task(
-        poll_payment(context, update.message.chat_id, txn_id, amount),
+        poll_payment(context, update.message.chat_id, txn_id, amount, qr_msg.message_id),
         update=update,
     )
 
