@@ -156,21 +156,17 @@ async def handle_amount(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         )
         return
 
-    wait_msg = await update.message.reply_text("⏳ <b>កំពុងបង្កើត KHQR...</b>", parse_mode="HTML")
-
     loop = asyncio.get_event_loop()
     res = await loop.run_in_executor(None, create_qr, amount)
 
     if not res.get("success"):
         err = res.get("error") or res.get("message") or "Unknown error"
-        await wait_msg.edit_text(f"❌ <b>មានបញ្ហា:</b> <code>{err}</code>", parse_mode="HTML")
+        await update.message.reply_text(f"❌ <b>មានបញ្ហា:</b> <code>{err}</code>", parse_mode="HTML")
         return
 
     data = res.get("data", {})
     txn_id = data.get("transaction_id", "")
     qr_string = data.get("qr", "")
-
-    await wait_msg.delete()
 
     qr_bio = await loop.run_in_executor(None, make_qr_image, qr_string)
     qr_msg = await update.message.reply_photo(photo=qr_bio)
