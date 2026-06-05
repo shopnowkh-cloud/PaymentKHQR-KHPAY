@@ -177,15 +177,7 @@ async def handle_amount(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
 
     qr_bio = await loop.run_in_executor(None, make_qr_image, qr_string)
 
-    await update.message.reply_photo(
-        photo=qr_bio,
-        caption=(
-            f"💰 <b>${amount:.2f} USD</b>\n\n"
-            f"📲 បើក Bakong app រួច Scan QR\n"
-            f"🆔 <code>{txn_id}</code>"
-        ),
-        parse_mode="HTML",
-    )
+    await update.message.reply_photo(photo=qr_bio)
 
     status_msg = await update.message.reply_text(
         "🔍 <b>រង់ចាំការបង់ប្រាក់...</b>",
