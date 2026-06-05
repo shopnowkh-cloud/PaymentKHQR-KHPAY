@@ -101,6 +101,7 @@ async def poll_payment(context, chat_id: int, txn_id: str, amount: float, qr_msg
             if is_paid(s):
                 if last_status_msg_id:
                     await try_delete(context, chat_id, last_status_msg_id)
+                await try_delete(context, chat_id, qr_msg_id)
                 await context.bot.send_message(
                     chat_id=chat_id,
                     text=f"✅ <b>បង់ប្រាក់ជោគជ័យ!</b>\n\n💰 <code>${amount:.2f} USD</code>\n🙏 សូមអរគុណ!",
