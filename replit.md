@@ -4,7 +4,7 @@ A Telegram bot that lets users generate Bakong KHQR payment QR codes and automat
 
 ## Run & Operate
 
-- `python3 main.py` — run the Telegram bot directly (or use the "Bakong Telegram Bot" workflow)
+- `python3 main.py` — run the Telegram bot (or use the "Bakong Telegram Bot" workflow)
 - Required secrets: `TELEGRAM_BOT_TOKEN`, `KHPAY_API_KEY`
 
 ## Stack
@@ -15,12 +15,14 @@ A Telegram bot that lets users generate Bakong KHQR payment QR codes and automat
 
 ## Where things live
 
-- `main.py` — main Telegram bot (entry point)
+- `main.py` — Telegram bot (only entry point)
+- `pyproject.toml` — Python dependencies
+- `uv.lock` — locked Python dependency versions
 
 ## Architecture decisions
 
 - Bot uses ConversationHandler for multi-step payment flow (ask amount → generate QR → poll)
-- Payment polling runs as a background async task per transaction (3s fast / 5s slow interval, 6 min max)
+- Payment polling: 3s fast interval for first 30s, 5s thereafter, 6 min max timeout
 - QR image generated via bakong-khqr SDK (official NBC-branded image)
 - Bot responds in Khmer language (ភាសាខ្មែរ)
 
@@ -32,7 +34,7 @@ A Telegram bot that lets users generate Bakong KHQR payment QR codes and automat
 
 ## User preferences
 
-- Entry point must be `main.py`
+- Entry point must be `main.py` only
 
 ## Gotchas
 
