@@ -4,9 +4,8 @@ import logging
 import asyncio
 import requests
 from bakong_khqr import KHQR as BakongKHQR
-from telegram import Update, Message
+from telegram import Update
 from telegram.ext import Application, MessageHandler, filters, ContextTypes
-from telegram.error import BadRequest
 
 logging.basicConfig(
     format="%(asctime)s - %(levelname)s - %(message)s",
@@ -19,10 +18,8 @@ KHPAY_API_KEY = os.environ.get("KHPAY_API_KEY", "")
 BASE_URL = "https://khpay.site/api/v1"
 HEADERS = {"Authorization": f"Bearer {KHPAY_API_KEY}", "Content-Type": "application/json"}
 
-POLL_FAST_INTERVAL = 3
-POLL_FAST_DURATION = 30
-POLL_SLOW_INTERVAL = 5
-POLL_MAX_SECONDS = 360
+POLL_INTERVAL = 10
+POLL_COUNT = 6
 
 
 def create_qr(amount: float) -> dict:
@@ -84,44 +81,25 @@ def is_failed(s: dict) -> str | None:
     return None
 
 
-async def safe_edit(msg: Message, text: str) -> None:
-    try:
-        await msg.edit_text(text, parse_mode="HTML")
-    except BadRequest:
-        pass
-
-
-async def poll_payment(context, chat_id: int, txn_id: str, amount: float, status_msg: Message) -> None:
+async def poll_payment(context, chat_id: int, txn_id: str, amount: float) -> None:
     loop = asyncio.get_event_loop()
-    start = loop.time()
-    last_edit = 0.0
-    attempt = 0
 
-    while True:
-        elapsed = int(loop.time() - start)
-        if elapsed >= POLL_MAX_SECONDS:
-            break
-
-        interval = POLL_FAST_INTERVAL if elapsed < POLL_FAST_DURATION else POLL_SLOW_INTERVAL
-        await asyncio.sleep(interval)
-        elapsed = int(loop.time() - start)
-        attempt += 1
+    for i in range(POLL_COUNT):
+        await asyncio.sleep(POLL_INTERVAL)
 
         try:
             s = await loop.run_in_executor(None, check_status, txn_id)
 
             if is_paid(s):
-                await safe_edit(status_msg, f"✅ <b>បង់ប្រាក់ជោគជ័យ!</b> 💰 <code>${amount:.2f}</code>")
                 await context.bot.send_message(
                     chat_id=chat_id,
-                    text=f"✅ <b>បង់ប្រាក់ជោគជ័យ!</b>\n\n💰 <b>ចំនួន:</b> <code>${amount:.2f} USD</code>\n🙏 សូមអរគុណ!",
+                    text=f"✅ <b>បង់ប្រាក់ជោគជ័យ!</b>\n\n💰 <code>${amount:.2f} USD</code>\n🙏 សូមអរគុណ!",
                     parse_mode="HTML",
                 )
                 return
 
             fail = is_failed(s)
             if fail:
-                await safe_edit(status_msg, f"❌ <b>ការបង់ប្រាក់ {fail}</b>")
                 await context.bot.send_message(
                     chat_id=chat_id,
                     text=f"❌ <b>ការបង់ប្រាក់ {fail}</b>\n\nផ្ញើចំនួនទឹកប្រាក់ម្តងទៀតដើម្បីព្យាយាម",
@@ -129,20 +107,20 @@ async def poll_payment(context, chat_id: int, txn_id: str, amount: float, status
                 )
                 return
 
-            now = loop.time()
-            if now - last_edit >= 10:
-                remaining = max(0, POLL_MAX_SECONDS - elapsed)
-                mins, secs = divmod(remaining, 60)
-                await safe_edit(
-                    status_msg,
-                    f"🔍 <b>រង់ចាំការបង់ប្រាក់...</b>\n⏱ នៅសល់: <code>{mins}:{secs:02d}</code>",
-                )
-                last_edit = now
-
         except Exception as e:
             logger.error(f"Poll error txn={txn_id}: {e}")
 
-    await safe_edit(status_msg, "⏰ <b>QR Code ផុតកំណត់ហើយ</b>\n\nផ្ញើចំនួនទឹកប្រាក់ម្តងទៀតដើម្បីបង្កើត QR ថ្មី")
+        if i < POLL_COUNT - 1:
+            await context.bot.send_message(
+                chat_id=chat_id,
+                text="🔍 រង់ចាំការបង់ប្រាក់...",
+            )
+
+    await context.bot.send_message(
+        chat_id=chat_id,
+        text="⏰ <b>QR Code ផុតកំណត់ហើយ</b>\n\nផ្ញើចំនួនទឹកប្រាក់ម្តងទៀតដើម្បីបង្កើត QR ថ្មី",
+        parse_mode="HTML",
+    )
 
 
 async def handle_amount(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -176,16 +154,10 @@ async def handle_amount(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     await wait_msg.delete()
 
     qr_bio = await loop.run_in_executor(None, make_qr_image, qr_string)
-
     await update.message.reply_photo(photo=qr_bio)
 
-    status_msg = await update.message.reply_text(
-        "🔍 <b>រង់ចាំការបង់ប្រាក់...</b>",
-        parse_mode="HTML",
-    )
-
     context.application.create_task(
-        poll_payment(context, update.message.chat_id, txn_id, amount, status_msg),
+        poll_payment(context, update.message.chat_id, txn_id, amount),
         update=update,
     )
 
